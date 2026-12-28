@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Civ 6 Diplo Favor Calculator (4v4)</title>
+<style>
+:root{--bg:#0f1520;--card:#182131;--line:#2b3850;--text:#e8edf5;--mute:#93a2bb;--us:#e8b84a;--them:#e0646a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 14px 50px}
+h1{margin:0;font-size:26px;display:flex;align-items:center;gap:10px}h1 svg{flex:none}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.grid div{background:#0c111b;border:1px solid var(--line);border-radius:8px;text-align:center;padding:6px 2px}
+.grid b{display:block;font-size:18px}.grid span{color:var(--us);font-size:13px}h2{margin:0 0 10px;font-size:17px}
+p.sub{margin:4px 0 18px;color:var(--mute)}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.us{border-top:4px solid var(--us)}.them{border-top:4px solid var(--them)}
+.row{display:grid;grid-template-columns:1fr 100px 70px;gap:8px;margin-bottom:8px;align-items:center}
+.head{color:var(--mute);font-size:12px;text-transform:uppercase}
+input,select{width:100%;background:#0c111b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+input:focus,select:focus{outline:2px solid var(--us)}
+.votes{text-align:right;font-weight:700;font-size:18px}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px}
+.total b{font-size:36px}.us .total b{color:var(--us)}.them .total b{color:var(--them)}
+#verdict{text-align:center;font-size:18px;font-weight:700}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-size:12px;text-transform:uppercase}
+td small{color:var(--mute);display:block}
+tfoot td{font-weight:700;font-size:20px;color:var(--us)}
+.opts{display:flex;gap:12px;flex-wrap:wrap}.opts label{flex:1;min-width:150px;color:var(--mute)}
+button{background:none;color:var(--mute);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+.fav{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-left:3px;flex:none;background:url(data:image/webp;base64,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) center/contain no-repeat}
+.fav.big{width:40px;height:40px;margin:0}
+.grid span{white-space:nowrap}
+@media(max-width:480px){.grid{gap:4px}.grid span{font-size:11px}.grid .fav{width:11px;height:11px;margin-left:1px;vertical-align:-1px}}
+#shot:not([hidden]){display:block;max-width:100%;max-height:220px;margin-top:10px;border:1px solid var(--line);border-radius:8px}
+#found label{display:grid;grid-template-columns:90px minmax(0,260px);gap:8px;margin-bottom:8px;align-items:center}
+#apply{color:var(--text);border-color:var(--us)}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1><i class="fav big" role="img" aria-label="Diplo favor"></i>Diplo Favor Calculator</h1>
+<p class="sub">Civilization VI, competitive 4v4. Type a player's favor to get their votes, or type votes to get the favor needed.</p>
+<div class="card">
+  <h2 id="gridtitle">Vote costs</h2>
+  <div class="grid" id="grid"></div>
+  <p class="sub" style="margin:8px 0 0">Big number is votes. Under it is the total favor one player needs on one resolution.</p>
+</div>
+</header>
+
+<div class="card" id="drop">
+  <h2>Read favor from a screenshot</h2>
+  <p class="sub">Snip the player ribbon in the top right with all the stats showing (Win+Shift+S), then press Ctrl+V on this page. You can also drop an image here or choose a file.</p>
+  <input type="file" id="file" accept="image/*">
+  <img id="shot" alt="Your snippet" hidden>
+  <p class="sub" id="status" role="status"></p>
+  <div id="found"></div>
+  <button id="apply" hidden>Fill in favor</button>
+  <button id="swap" hidden>Swap teams</button>
+</div>
+
+<div class="teams" id="teams"></div>
+<div class="card" id="verdict"></div>
+
+<div class="card">
+  <h2>Split our favor</h2>
+  <div class="opts">
+    <label>Split across how many votes?
+      <select id="split"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+    </label>
+    <label>Game speed (changes vote prices)
+      <select id="step"><option value="4">Online</option><option value="6">Quick</option><option value="10">Standard</option></select>
+    </label>
+  </div>
+  <div class="scroll"><table id="table"></table></div>
+  <p class="sub">Each cell shows the votes to cast and the favor it costs. Every vote includes the free one.</p>
+</div>
+
+<button id="reset">Clear favor</button>
+</main>
+<script>
+const FAV='<i class="fav" title="favor"></i>';
+const KEY='civ6-favor-v2';
+const $=s=>document.querySelector(s);
+const teams=[['us','Our team','Player'],['them','Enemy team (optional)','Enemy']];
+let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+
+$('#teams').innerHTML=teams.map(([id,title,who])=>`
+<div class="card ${id}"><h2>${title}</h2>
+<div class="row head"><span>Name</span><span>Favor</span><span class="votes" style="font-size:12px">Votes</span></div>
+${[0,1,2,3].map(i=>`<div class="row">
+<input id="${id}n${i}" placeholder="${who} ${i+1}" aria-label="${who} ${i+1} name">
+<input id="${id}f${i}" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="${who} ${i+1} favor">
+<input class="votes" id="${id}v${i}" type="number" min="1" max="100" inputmode="numeric" value="1" aria-label="${who} ${i+1} votes"></div>`).join('')}
+<div class="total"><span>All on one vote</span><b id="${id}total">4</b></div></div>`).join('');
+
+document.querySelectorAll('#teams input,#split,#step').forEach(el=>{
+  if(saved[el.id]!==undefined)el.value=saved[el.id];
+  el.addEventListener('input',()=>{
+    const m=el.id.match(/^(us|them)v(\d)$/);
+    if(m){
+      if(el.value==='')return;
+      $('#'+m[1]+'f'+m[2]).value=cost(Math.min(100,Math.max(1,num(el.id)))-1);
+    }
+    update();
+  });
+  el.addEventListener('blur',update);
+});
+
+const num=id=>Math.max(0,Math.floor(Number($('#'+id).value)||0));
+const step=()=>num('step')||4;
+// k extra votes cost step*(1+2+...+k). Step: Online 4, Quick 6, Standard 10
+const cost=k=>step()*k*(k+1)/2;
+function extra(favor){let k=0;while(cost(k+1)<=favor&&k<10000)k++;return k}
+
+// Most total votes across n resolutions: always buy the cheapest next vote.
+// "start" rotates who gets leftover votes so the team totals stay even.
+function splitFavor(favor,n,start){
+  const got=Array(n).fill(0);let used=0,given=0;
+  for(let level=1;level<=10000;level++){
+    for(let j=0;j<n;j++){
+      const price=step()*level;
+      if(used+price>favor)return{got,used,given};
+      got[(start+j)%n]++;used+=price;given++;
+    }
+  }
+  return{got,used,given};
+}
+
+function update(){
+  const totals={};
+  for(const [id] of teams){
+    let t=0;
+    for(let i=0;i<4;i++){const v=1+extra(num(id+'f'+i));const box=$('#'+id+'v'+i);if(box!==document.activeElement)box.value=v;t+=v}
+    $('#'+id+'total').textContent=totals[id]=t;
+  }
+
+  const enemy=[0,1,2,3].some(i=>$('#themf'+i).value!=='');
+  const d=totals.us-totals.them;
+  $('#verdict').textContent=!enemy?`We can cast up to ${totals.us} votes on one resolution.`
+    :d>0?`We win an all-in vote by ${d} (${totals.us} vs ${totals.them}).`
+    :d<0?`They are ahead by ${-d} (${totals.us} vs ${totals.them}). We need ${1-d} more votes to beat them.`
+    :`Even: ${totals.us} vs ${totals.them}. We need 1 more vote to beat them.`;
+
+  $('#gridtitle').textContent=$('#step').selectedOptions[0].text+' speed vote costs';
+  $('#grid').innerHTML=Array.from({length:18},(_,k)=>`<div><b>${k+1}</b><span>${k?cost(k)+FAV:'Free'}</span></div>`).join('');
+
+  const n=num('split')||2,letters='ABCDEF'.slice(0,n).split('');
+  const sums=Array(n).fill(0);let start=0,leftSum=0,rows='';
+  for(let i=0;i<4;i++){
+    const favor=num('usf'+i),r=splitFavor(favor,n,start%n);
+    start+=r.given;leftSum+=favor-r.used;
+    const name=$('#usn'+i).value||'Player '+(i+1);
+    rows+=`<tr><td>${esc(name)}</td>${r.got.map((k,j)=>{sums[j]+=1+k;return`<td>${1+k}<small>${cost(k)}${FAV}</small></td>`}).join('')}<td>${favor-r.used}</td></tr>`;
+  }
+  $('#table').innerHTML=`<thead><tr><th>Player</th>${letters.map(l=>`<th>Vote ${l}</th>`).join('')}<th>Leftover</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Team</td>${sums.map(s=>`<td>${s}</td>`).join('')}<td>${leftSum}</td></tr></tfoot>`;
+
+  const data={};document.querySelectorAll('#teams input,#split,#step').forEach(el=>data[el.id]=el.value);
+  try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
+}
+const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+$('#reset').onclick=()=>{document.querySelectorAll('input[id*="f"]').forEach(e=>e.value='');update()};
+update();
+
+// --- Screenshot reading (runs in the browser; the image is not uploaded) ---
+let reader,job=0;
+function loadReader(){
+  return reader||(reader=new Promise((ok,fail)=>{
+    const tag=document.createElement('script');
+    tag.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    tag.onload=ok;tag.onerror=fail;document.head.appendChild(tag);
+  }).then(async()=>{
+    const w=await Tesseract.createWorker('eng');
+    await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:'0123456789+-()/. '});
+    return w;
+  }).catch(e=>{reader=null;throw e}));
+}
+// Enlarge, grey out and flip to dark-on-light, which reads far better
+async function prepare(file){
+  const img=await createImageBitmap(file);
+  const z=Math.min(4,Math.max(1,2400/img.width));
+  const c=document.createElement('canvas');c.width=img.width*z+40;c.height=img.height*z+40;
+  const x=c.getContext('2d');x.drawImage(img,20,20,img.width*z,img.height*z);
+  const d=x.getImageData(20,20,c.width-40,c.height-40),a=d.data;
+  let sum=0;for(let i=0;i<a.length;i+=4)sum+=.3*a[i]+.59*a[i+1]+.11*a[i+2];
+  const dark=sum/(a.length/4)<128;
+  for(let i=0;i<a.length;i+=4){let g=.3*a[i]+.59*a[i+1]+.11*a[i+2];if(dark)g=255-g;a[i]=a[i+1]=a[i+2]=g;a[i+3]=255}
+  x.fillStyle=`rgb(${a[0]},${a[0]},${a[0]})`;x.fillRect(0,0,c.width,c.height);x.putImageData(d,20,20);
+  return c;
+}
+// The in-game player ribbon: favor is tan text on the bottom row.
+// Keep only that colour, then take the lowest line of numbers, left to right.
+async function readRibbon(w,file){
+  const img=await createImageBitmap(file);
+  const small=document.createElement('canvas');small.width=img.width;small.height=img.height;
+  const sx=small.getContext('2d');sx.drawImage(img,0,0);
+  const d=sx.getImageData(0,0,img.width,img.height),a=d.data;
+  for(let i=0;i<a.length;i+=4){
+    const r=a[i],g=a[i+1],b=a[i+2];
+    const tan=r>150&&g>105&&g<215&&b<160&&r-b>55&&r-g>15&&r-g<80;
+    a[i]=a[i+1]=a[i+2]=tan?0:255;a[i+3]=255;
+  }
+  sx.putImageData(d,0,0);
+  const z=Math.min(4,Math.max(1,2400/img.width));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*z);c.height=Math.round(img.height*z);
+  const x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(small,0,0,c.width,c.height);
+  const {data}=await w.recognize(c);
+  const marks=data.symbols.filter(m=>/\d/.test(m.text)).map(m=>({t:m.text,x0:m.bbox.x0,x1:m.bbox.x1,y:(m.bbox.y0+m.bbox.y1)/2,h:m.bbox.y1-m.bbox.y0}));
+  if(!marks.length)return[];
+  const low=marks.reduce((p,m)=>m.y>p.y?m:p);
+  // find each blob on that row from the pixels, so no digit gets skipped
+  const h=Math.round(low.h),top=Math.max(0,Math.round(low.y-h/2)-2);
+  const px=c.getContext('2d').getImageData(0,top,c.width,h+4).data;
+  const blobs=[];let cur;
+  for(let col=0;col<c.width;col++){
+    let lo=1e9,hi=-1;
+    for(let row=0;row<h+4;row++)if(px[(row*c.width+col)*4]<128){lo=Math.min(lo,row);hi=row}
+    if(hi<0)continue;
+    if(cur&&col-cur.x1<h*.45){cur.x1=col;cur.lo=Math.min(cur.lo,lo);cur.hi=Math.max(cur.hi,hi)}
+    else blobs.push(cur={x0:col,x1:col,lo,hi});
+  }
+  // a blob with a close right-hand neighbour is the favor icon, not a number
+  const tall=blobs.filter(n=>n.hi-n.lo>h*.6);
+  const found=tall.filter((n,i)=>!tall[i+1]||tall[i+1].x0-n.x1>h*1.2);
+  // read each number on its own from a softer, smooth-edged copy
+  const soft=document.createElement('canvas');soft.width=c.width;soft.height=c.height;
+  const y=soft.getContext('2d');y.drawImage(img,0,0,c.width,c.height);
+  const e=y.getImageData(0,0,c.width,c.height),q=e.data;
+  for(let i=0;i<q.length;i+=4){
+    const far=Math.hypot(q[i]-230,q[i+1]-175,q[i+2]-95);
+    q[i]=q[i+1]=q[i+2]=Math.max(0,Math.min(255,(far-45)*3));
+  }
+  y.putImageData(e,0,0);
+  const nums=[],pad=Math.round(h*.3);
+  try{
+    for(const n of found.slice(0,8)){
+      const wide=n.x1-n.x0+pad,tallness=h+pad;
+      const cut=document.createElement('canvas');cut.width=wide+pad*4;cut.height=tallness+pad*4;
+      const k=cut.getContext('2d');k.fillStyle='#fff';k.fillRect(0,0,cut.width,cut.height);
+      // read both copies in two ways; a dropped digit is the usual error, so keep the longest
+      let text='',sure=-1;
+      for(const source of [soft,c]){
+        k.drawImage(source,n.x0-pad/2,low.y-tallness/2,wide,tallness,pad*2,pad*2,wide,tallness);
+        for(const mode of ['7','8']){
+          await w.setParameters({tessedit_pageseg_mode:mode});
+          const {data}=await w.recognize(cut),t=data.text.replace(/\D/g,'');
+          if(t.length>text.length||(t.length===text.length&&data.confidence>sure)){text=t;sure=data.confidence}
+        }
+      }
+      // keep unread spots so the other players stay in the right order
+      nums.push(text);
+    }
+  }finally{await w.setParameters({tessedit_pageseg_mode:'11'})}
+  return nums.some(Boolean)?nums:[];
+}
+async function readShot(file){
+  if(!file||!file.type.startsWith('image/'))return;
+  const mine=++job,status=$('#status');
+  $('#shot').src=URL.createObjectURL(file);$('#shot').hidden=false;
+  $('#found').innerHTML='';$('#apply').hidden=$('#swap').hidden=true;status.textContent='Reading...';
+  try{
+    const w=await loadReader();
+    let nums=await readRibbon(w,file);
+    const ribbon=nums.length>1;
+    if(!ribbon){
+      const {data}=await w.recognize(await prepare(file));
+      // drop per-turn gains such as (+6) or +6
+      nums=data.text.replace(/\([^)]*\)/g,' ').replace(/\+\s*\d+/g,' ').match(/\d+/g)||[];
+    }
+    nums=nums.slice(0,8);
+    if(mine!==job)return;
+    if(!nums.length){status.textContent='No numbers found. Try a tighter, larger snippet.';return}
+    status.textContent='Check each number and who it belongs to.'+(ribbon&&nums.length<8?' Found '+nums.length+' of 8 players, so type any missing one by hand.':'');
+    // ribbon is grouped by team: the right-hand four are one team, the rest the other
+    const left=nums.length>4?nums.length-4:nums.length;
+    const guess=k=>k<left?'usf'+k:'themf'+(k-left);
+    const opts=teams.flatMap(([id,,who])=>[0,1,2,3].map(i=>[id+'f'+i,$('#'+id+'n'+i).value||who+' '+(i+1)]));
+    $('#found').innerHTML=nums.map((v,k)=>`<label><input type="number" min="0" value="${Number(v)}" aria-label="Number ${k+1}">
+<select aria-label="Player for number ${k+1}"><option value="">Ignore</option>${opts.map(([id,n],j)=>`<option value="${id}"${id===guess(k)?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`).join('');
+    $('#apply').hidden=$('#swap').hidden=false;
+  }catch(e){if(mine===job)status.textContent='Could not read it. Check your internet connection and try again.'}
+}
+$('#apply').onclick=()=>{
+  document.querySelectorAll('#found label').forEach(l=>{
+    const to=l.querySelector('select').value;
+    if(to)$('#'+to).value=l.querySelector('input').value;
+  });
+  update();$('#status').textContent='Filled in.';
+};
+$('#swap').onclick=()=>document.querySelectorAll('#found select').forEach(el=>{
+  el.value=el.value.replace(/^(us|them)/,t=>t==='us'?'them':'us');
+});
+$('#file').onchange=e=>{readShot(e.target.files[0]);e.target.value=''};
+addEventListener('paste',e=>{
+  const item=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'));
+  if(item){e.preventDefault();readShot(item.getAsFile())}
+});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();readShot(e.dataTransfer.files[0])});
+</script>
+</body>
+</html>
