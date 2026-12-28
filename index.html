@@ -55,35 +55,42 @@ button{background:none;color:var(--mute);border:1px solid var(--line);border-rad
 </div>
 </header>
 
-<div class="card" id="drop">
-  <h2>Read favor from a screenshot</h2>
-  <p class="sub">Snip the player ribbon in the top right with all the stats showing (Win+Shift+S), then press Ctrl+V on this page. You can also drop an image here or choose a file.</p>
-  <input type="file" id="file" accept="image/*">
-  <img id="shot" alt="Your snippet" hidden>
-  <p class="sub" id="status" role="status"></p>
-  <div id="found"></div>
-  <button id="apply" hidden>Fill in favor</button>
-  <button id="swap" hidden>Swap teams</button>
-</div>
-
-<div class="teams" id="teams"></div>
-<div class="card" id="verdict"></div>
-
 <div class="card">
-  <h2>Split our favor</h2>
+  <h2>Split a favor total</h2>
   <div class="opts">
-    <label>Split across how many votes?
-      <select id="split"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+    <label>Total diplo favor
+      <input id="pool" type="number" min="0" inputmode="numeric" placeholder="0">
+    </label>
+    <label>Number of players
+      <input id="players" type="number" min="1" max="8" value="4" inputmode="numeric">
     </label>
     <label>Game speed (changes vote prices)
       <select id="step"><option value="4">Online</option><option value="6">Quick</option><option value="10">Standard</option></select>
     </label>
   </div>
   <div class="scroll"><table id="table"></table></div>
-  <p class="sub">Each cell shows the votes to cast and the favor it costs. Every vote includes the free one.</p>
+  <p class="sub" id="note" style="margin:8px 0 0"></p>
 </div>
 
-<button id="reset">Clear favor</button>
+<div class="card" id="drop">
+  <h2>Read favor from a screenshot</h2>
+  <p class="sub">Snip the player ribbon in the top right with all the stats showing (Win+Shift+S), then press Ctrl+V on this page. The first four are read as enemies and the last four as your team. You can also drop an image here or choose a file.</p>
+  <input type="file" id="file" accept="image/*">
+  <img id="shot" alt="Your snippet" hidden>
+  <p class="sub" id="status" role="status"></p>
+  <div id="found"></div>
+  <button id="swap" hidden>Swap teams</button>
+</div>
+
+<div class="card" id="plancard" hidden>
+  <h2>Max votes on one, leftover on the other two</h2>
+  <div id="plan"></div>
+  <p class="sub" style="margin:8px 0 0">Vote 1 gets everything it can. What a player has left buys the cheapest votes on votes 2 and 3.</p>
+</div>
+
+<div class="teams" id="teams"></div>
+<div class="card" id="verdict"></div>
+
 </main>
 <script>
 const FAV='<i class="fav" title="favor"></i>';
@@ -101,7 +108,7 @@ ${[0,1,2,3].map(i=>`<div class="row">
 <input class="votes" id="${id}v${i}" type="number" min="1" max="100" inputmode="numeric" value="1" aria-label="${who} ${i+1} votes"></div>`).join('')}
 <div class="total"><span>All on one vote</span><b id="${id}total">4</b></div></div>`).join('');
 
-document.querySelectorAll('#teams input,#split,#step').forEach(el=>{
+document.querySelectorAll('#teams input,#pool,#players,#step').forEach(el=>{
   if(saved[el.id]!==undefined)el.value=saved[el.id];
   el.addEventListener('input',()=>{
     const m=el.id.match(/^(us|them)v(\d)$/);
@@ -119,20 +126,6 @@ const step=()=>num('step')||4;
 // k extra votes cost step*(1+2+...+k). Step: Online 4, Quick 6, Standard 10
 const cost=k=>step()*k*(k+1)/2;
 function extra(favor){let k=0;while(cost(k+1)<=favor&&k<10000)k++;return k}
-
-// Most total votes across n resolutions: always buy the cheapest next vote.
-// "start" rotates who gets leftover votes so the team totals stay even.
-function splitFavor(favor,n,start){
-  const got=Array(n).fill(0);let used=0,given=0;
-  for(let level=1;level<=10000;level++){
-    for(let j=0;j<n;j++){
-      const price=step()*level;
-      if(used+price>favor)return{got,used,given};
-      got[(start+j)%n]++;used+=price;given++;
-    }
-  }
-  return{got,used,given};
-}
 
 function update(){
   const totals={};
@@ -152,21 +145,40 @@ function update(){
   $('#gridtitle').textContent=$('#step').selectedOptions[0].text+' speed vote costs';
   $('#grid').innerHTML=Array.from({length:18},(_,k)=>`<div><b>${k+1}</b><span>${k?cost(k)+FAV:'Free'}</span></div>`).join('');
 
-  const n=num('split')||2,letters='ABCDEF'.slice(0,n).split('');
-  const sums=Array(n).fill(0);let start=0,leftSum=0,rows='';
-  for(let i=0;i<4;i++){
-    const favor=num('usf'+i),r=splitFavor(favor,n,start%n);
-    start+=r.given;leftSum+=favor-r.used;
-    const name=$('#usn'+i).value||'Player '+(i+1);
-    rows+=`<tr><td>${esc(name)}</td>${r.got.map((k,j)=>{sums[j]+=1+k;return`<td>${1+k}<small>${cost(k)}${FAV}</small></td>`}).join('')}<td>${favor-r.used}</td></tr>`;
+  // hand out votes one at a time to whoever can buy the next one cheapest
+  const pool=num('pool'),count=Math.min(8,Math.max(1,num('players')||4));
+  const got=Array(count).fill(1);let left=pool;
+  for(let i=0;got[i]<1000;i=(i+1)%count){
+    const price=step()*got[i];
+    if(price>left)break;
+    left-=price;got[i]++;
   }
-  $('#table').innerHTML=`<thead><tr><th>Player</th>${letters.map(l=>`<th>Vote ${l}</th>`).join('')}<th>Leftover</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Team</td>${sums.map(s=>`<td>${s}</td>`).join('')}<td>${leftSum}</td></tr></tfoot>`;
+  $('#table').innerHTML=`<thead><tr><th>Player</th><th>Give them</th><th>Votes</th></tr></thead><tbody>${got.map((v,i)=>`<tr><td>Player ${i+1}</td><td>${cost(v-1)}${FAV}</td><td>${v}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${pool-left}${FAV}</td><td>${got.reduce((a,b)=>a+b,0)}</td></tr></tfoot>`;
+  $('#note').textContent=left?left+' favor left over, not enough for another vote.':'All the favor is used.';
 
-  const data={};document.querySelectorAll('#teams input,#split,#step').forEach(el=>data[el.id]=el.value);
+  // all-in on vote 1, then spread each player's own leftover over votes 2 and 3
+  const has=id=>[0,1,2,3].some(i=>$('#'+id+'f'+i).value!=='');
+  $('#plancard').hidden=!has('us')&&!has('them');
+  $('#plan').innerHTML=[['them','Enemy team','Enemy'],['us','Our team','Player']].filter(t=>has(t[0])).map(([id,title,who])=>{
+    const sum=[0,0,0];let spare=0,turn=0;
+    const rows=[0,1,2,3].map(i=>{
+      const favor=num(id+'f'+i),main=extra(favor);let rest=favor-cost(main);
+      const more=[0,0];
+      for(;;){
+        const j=more[0]===more[1]?turn%2:(more[0]<more[1]?0:1),price=step()*(more[j]+1);
+        if(price>rest)break;
+        rest-=price;more[j]++;turn++;
+      }
+      const votes=[1+main,1+more[0],1+more[1]];votes.forEach((v,k)=>sum[k]+=v);spare+=rest;
+      return`<tr><td>${esc($('#'+id+'n'+i).value||who+' '+(i+1))}</td><td>${favor}${FAV}</td>${votes.map(v=>`<td>${v}</td>`).join('')}<td>${rest}</td></tr>`;
+    }).join('');
+    return`<h2 style="margin-top:14px">${title}</h2><div class="scroll"><table><thead><tr><th>Player</th><th>Favor</th><th>Vote 1</th><th>Vote 2</th><th>Vote 3</th><th>Left</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Team</td><td></td>${sum.map(v=>`<td>${v}</td>`).join('')}<td>${spare}</td></tr></tfoot></table></div>`;
+  }).join('');
+
+  const data={};document.querySelectorAll('#teams input,#pool,#players,#step').forEach(el=>data[el.id]=el.value);
   try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
 }
 const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-$('#reset').onclick=()=>{document.querySelectorAll('input[id*="f"]').forEach(e=>e.value='');update()};
 update();
 
 // --- Screenshot reading (runs in the browser; the image is not uploaded) ---
@@ -195,80 +207,104 @@ async function prepare(file){
   x.fillStyle=`rgb(${a[0]},${a[0]},${a[0]})`;x.fillRect(0,0,c.width,c.height);x.putImageData(d,20,20);
   return c;
 }
-// The in-game player ribbon: favor is tan text on the bottom row.
-// Keep only that colour, then take the lowest line of numbers, left to right.
+// Find every diplo favor icon in the snip, then read the number to its right.
+const T=12; // icons are compared at 12x12 pixels
+function greys(source,w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(source,0,0,w,h);
+  const a=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0;i<g.length;i++)g[i]=.3*a[i*4]+.59*a[i*4+1]+.11*a[i*4+2];
+  return g;
+}
+async function findIcons(img){
+  const icon=new Image();
+  icon.src=getComputedStyle($('.fav')).backgroundImage.slice(5,-2);
+  await icon.decode();
+  // template: the round part of the icon, with brightness levelled out
+  const flat=document.createElement('canvas');flat.width=flat.height=icon.width;
+  const f=flat.getContext('2d');f.fillStyle='#1e2d3c';f.fillRect(0,0,icon.width,icon.width);f.drawImage(icon,0,0);
+  const t=greys(flat,T,T),at=[],tv=[];
+  for(let y=0;y<T;y++)for(let x=0;x<T;x++)if(Math.hypot(x-(T-1)/2,y-(T-1)/2)<=T*.43){at.push([x,y]);tv.push(t[y*T+x])}
+  const mean=tv.reduce((p,v)=>p+v,0)/tv.length;
+  const len=Math.hypot(...tv.map(v=>v-mean));
+  const unit=tv.map(v=>(v-mean)/len);
+  const hits=[],n=at.length,v=new Float32Array(n);
+  for(let size=11;size<=48;size*=1.06){
+    const k=T/size,w=Math.round(img.width*k),h=Math.round(img.height*k);
+    if(w<T||h<T)break;
+    const g=greys(img,w,h),off=at.map(([x,y])=>y*w+x);
+    for(let y=0;y<=h-T;y++)for(let x=0;x<=w-T;x++){
+      let sum=0;for(let i=0;i<n;i++)sum+=v[i]=g[y*w+x+off[i]];
+      const m=sum/n;let dot=0,sq=0;
+      for(let i=0;i<n;i++){const d=v[i]-m;dot+=d*unit[i];sq+=d*d}
+      if(sq<n*60)continue;
+      const score=dot/Math.sqrt(sq);
+      if(score>.78)hits.push({score,x:(x+T/2)/k,y:(y+T/2)/k,size});
+    }
+  }
+  hits.sort((p,q)=>q.score-p.score);
+  if(!hits.length)return[];
+  const keep=[];
+  for(const h of hits){
+    if(h.score<hits[0].score-.09)break;
+    if(keep.every(o=>Math.abs(h.x-o.x)>o.size*.8||Math.abs(h.y-o.y)>o.size*.8))keep.push(h);
+  }
+  // the favor icons all sit on one line
+  const rows=keep.map(a=>keep.filter(b=>Math.abs(a.y-b.y)<a.size*.4));
+  return rows.reduce((p,r)=>r.length>p.length?r:p).sort((p,q)=>p.x-q.x).slice(0,8);
+}
 async function readRibbon(w,file){
   const img=await createImageBitmap(file);
-  const small=document.createElement('canvas');small.width=img.width;small.height=img.height;
-  const sx=small.getContext('2d');sx.drawImage(img,0,0);
-  const d=sx.getImageData(0,0,img.width,img.height),a=d.data;
-  for(let i=0;i<a.length;i+=4){
-    const r=a[i],g=a[i+1],b=a[i+2];
-    const tan=r>150&&g>105&&g<215&&b<160&&r-b>55&&r-g>15&&r-g<80;
-    a[i]=a[i+1]=a[i+2]=tan?0:255;a[i+3]=255;
-  }
-  sx.putImageData(d,0,0);
-  const z=Math.min(4,Math.max(1,2400/img.width));
-  const c=document.createElement('canvas');c.width=Math.round(img.width*z);c.height=Math.round(img.height*z);
-  const x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(small,0,0,c.width,c.height);
-  const {data}=await w.recognize(c);
-  const marks=data.symbols.filter(m=>/\d/.test(m.text)).map(m=>({t:m.text,x0:m.bbox.x0,x1:m.bbox.x1,y:(m.bbox.y0+m.bbox.y1)/2,h:m.bbox.y1-m.bbox.y0}));
-  if(!marks.length)return[];
-  const low=marks.reduce((p,m)=>m.y>p.y?m:p);
-  // find each blob on that row from the pixels, so no digit gets skipped
-  const h=Math.round(low.h),top=Math.max(0,Math.round(low.y-h/2)-2);
-  const px=c.getContext('2d').getImageData(0,top,c.width,h+4).data;
-  const blobs=[];let cur;
-  for(let col=0;col<c.width;col++){
-    let lo=1e9,hi=-1;
-    for(let row=0;row<h+4;row++)if(px[(row*c.width+col)*4]<128){lo=Math.min(lo,row);hi=row}
-    if(hi<0)continue;
-    if(cur&&col-cur.x1<h*.45){cur.x1=col;cur.lo=Math.min(cur.lo,lo);cur.hi=Math.max(cur.hi,hi)}
-    else blobs.push(cur={x0:col,x1:col,lo,hi});
-  }
-  // a blob with a close right-hand neighbour is the favor icon, not a number
-  const tall=blobs.filter(n=>n.hi-n.lo>h*.6);
-  const found=tall.filter((n,i)=>!tall[i+1]||tall[i+1].x0-n.x1>h*1.2);
-  // read each number on its own from a softer, smooth-edged copy
-  const soft=document.createElement('canvas');soft.width=c.width;soft.height=c.height;
-  const y=soft.getContext('2d');y.drawImage(img,0,0,c.width,c.height);
-  const e=y.getImageData(0,0,c.width,c.height),q=e.data;
-  for(let i=0;i<q.length;i+=4){
-    const far=Math.hypot(q[i]-230,q[i+1]-175,q[i+2]-95);
-    q[i]=q[i+1]=q[i+2]=Math.max(0,Math.min(255,(far-45)*3));
-  }
-  y.putImageData(e,0,0);
-  const nums=[],pad=Math.round(h*.3);
+  const icons=await findIcons(img);
+  const nums=[];
+  if(icons.length<2)return nums;
   try{
-    for(const n of found.slice(0,8)){
-      const wide=n.x1-n.x0+pad,tallness=h+pad;
-      const cut=document.createElement('canvas');cut.width=wide+pad*4;cut.height=tallness+pad*4;
-      const k=cut.getContext('2d');k.fillStyle='#fff';k.fillRect(0,0,cut.width,cut.height);
-      // read both copies in two ways; a dropped digit is the usual error, so keep the longest
-      let text='',sure=-1;
-      for(const source of [soft,c]){
-        k.drawImage(source,n.x0-pad/2,low.y-tallness/2,wide,tallness,pad*2,pad*2,wide,tallness);
+    for(let i=0;i<icons.length;i++){
+      const s=icons[i].size,x0=icons[i].x+s*.6,next=icons[i+1];
+      const wide=Math.min(s*3.4,(next?next.x-s*.6:img.width)-x0,img.width-x0),tall=s*1.1;
+      if(wide<s*.3){nums.push('');continue}
+      const z=64/tall,cw=Math.round(wide*z),pad=24;
+      const cut=document.createElement('canvas');cut.width=cw+pad*2;cut.height=64+pad*2;
+      const c=cut.getContext('2d');c.imageSmoothingQuality='high';
+      const votes={};
+      // read a few differently cleaned copies and go with what most of them agree on
+      for(const [level,warm] of [[.3,false],[.45,false],[.3,true]]){
+        c.fillStyle='#fff';c.fillRect(0,0,cut.width,cut.height);
+        c.drawImage(img,x0,icons[i].y-tall/2,wide,tall,pad,pad,cw,64);
+        const d=c.getImageData(pad,pad,cw,64),a=d.data,light=[];
+        for(let p=0;p<a.length;p+=4)light.push(warm?a[p]-a[p+2]:.3*a[p]+.59*a[p+1]+.11*a[p+2]);
+        const sorted=[...light].sort((p,q)=>p-q),back=sorted[sorted.length>>1],top=sorted[Math.floor(sorted.length*.98)];
+        const from=back+(top-back)*level,span=Math.max(1,(top-from)*.7);
+        light.forEach((l,p)=>{a[p*4]=a[p*4+1]=a[p*4+2]=255-Math.max(0,Math.min(255,(l-from)/span*255))});
+        // drop panel borders, and anything past the wide gap where the number ends
+        let inked=false,gap=0,done=false;
+        for(let col=0;col<cw;col++){
+          let count=0;for(let row=0;row<64;row++)if(a[(row*cw+col)*4]<128)count++;
+          const border=count>55;
+          if(count>2&&!border){if(gap>26&&inked)done=true;inked=true;gap=0}else gap++;
+          if(done||border)for(let row=0;row<64;row++){const q=(row*cw+col)*4;a[q]=a[q+1]=a[q+2]=255}
+        }
+        c.putImageData(d,pad,pad);
         for(const mode of ['7','8']){
           await w.setParameters({tessedit_pageseg_mode:mode});
-          const {data}=await w.recognize(cut),t=data.text.replace(/\D/g,'');
-          if(t.length>text.length||(t.length===text.length&&data.confidence>sure)){text=t;sure=data.confidence}
+          const {data}=await w.recognize(cut),text=data.text.replace(/\D/g,'');
+          if(text)votes[text]=(votes[text]||0)+1+data.confidence/1000;
         }
       }
-      // keep unread spots so the other players stay in the right order
-      nums.push(text);
+      nums.push(Object.keys(votes).sort((p,q)=>votes[q]-votes[p])[0]||'');
     }
   }finally{await w.setParameters({tessedit_pageseg_mode:'11'})}
-  return nums.some(Boolean)?nums:[];
+  return nums;
 }
 async function readShot(file){
   if(!file||!file.type.startsWith('image/'))return;
   const mine=++job,status=$('#status');
   $('#shot').src=URL.createObjectURL(file);$('#shot').hidden=false;
-  $('#found').innerHTML='';$('#apply').hidden=$('#swap').hidden=true;status.textContent='Reading...';
+  $('#found').innerHTML='';$('#swap').hidden=true;status.textContent='Reading...';
   try{
     const w=await loadReader();
     let nums=await readRibbon(w,file);
-    const ribbon=nums.length>1;
+    const ribbon=nums.length>0;
     if(!ribbon){
       const {data}=await w.recognize(await prepare(file));
       // drop per-turn gains such as (+6) or +6
@@ -278,25 +314,35 @@ async function readShot(file){
     if(mine!==job)return;
     if(!nums.length){status.textContent='No numbers found. Try a tighter, larger snippet.';return}
     status.textContent='Check each number and who it belongs to.'+(ribbon&&nums.length<8?' Found '+nums.length+' of 8 players, so type any missing one by hand.':'');
-    // ribbon is grouped by team: the right-hand four are one team, the rest the other
-    const left=nums.length>4?nums.length-4:nums.length;
-    const guess=k=>k<left?'usf'+k:'themf'+(k-left);
+    // ribbon order: enemies first, then our four on the right
+    const enemies=Math.max(0,nums.length-4);
+    const guess=k=>k<enemies?'themf'+k:'usf'+(k-enemies);
     const opts=teams.flatMap(([id,,who])=>[0,1,2,3].map(i=>[id+'f'+i,$('#'+id+'n'+i).value||who+' '+(i+1)]));
     $('#found').innerHTML=nums.map((v,k)=>`<label><input type="number" min="0" value="${Number(v)}" aria-label="Number ${k+1}">
 <select aria-label="Player for number ${k+1}"><option value="">Ignore</option>${opts.map(([id,n],j)=>`<option value="${id}"${id===guess(k)?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`).join('');
-    $('#apply').hidden=$('#swap').hidden=false;
+    $('#swap').hidden=false;
+    // a new screenshot replaces every old favor value
+    document.querySelectorAll('#teams input[id*="f"]').forEach(f=>f.value='');
+    filled=[];fill();
   }catch(e){if(mine===job)status.textContent='Could not read it. Check your internet connection and try again.'}
 }
-$('#apply').onclick=()=>{
+// put the numbers straight into the team boxes, and redo it after any correction
+let filled=[];
+function fill(){
+  filled.forEach(id=>$('#'+id).value='');filled=[];
   document.querySelectorAll('#found label').forEach(l=>{
-    const to=l.querySelector('select').value;
-    if(to)$('#'+to).value=l.querySelector('input').value;
+    const to=l.querySelector('select').value,v=l.querySelector('input').value;
+    if(to&&v!==''){$('#'+to).value=v;filled.push(to)}
   });
-  update();$('#status').textContent='Filled in.';
+  update();
+}
+$('#found').addEventListener('input',fill);
+$('#swap').onclick=()=>{
+  document.querySelectorAll('#found select').forEach(el=>{
+    el.value=el.value.replace(/^(us|them)/,t=>t==='us'?'them':'us');
+  });
+  fill();
 };
-$('#swap').onclick=()=>document.querySelectorAll('#found select').forEach(el=>{
-  el.value=el.value.replace(/^(us|them)/,t=>t==='us'?'them':'us');
-});
 $('#file').onchange=e=>{readShot(e.target.files[0]);e.target.value=''};
 addEventListener('paste',e=>{
   const item=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'));
